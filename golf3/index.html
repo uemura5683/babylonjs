@@ -284,21 +284,15 @@
               // グリーンはx=+55付近。フェアウェイ沿いに前進しバンカーを下見する。
               const flyPath = [
                 // ティー背後・高めから発進しホール全体を俯瞰
-                { pos: new BABYLON.Vector3(-68,  32,   0), tgt: new BABYLON.Vector3(-20, 8,   0) },
-                // // フェアウェイ中央をそのまま真っ直ぐ前進
-                // { pos: new BABYLON.Vector3(0,    16,   0), tgt: new BABYLON.Vector3(30,  4,   0) },
+                { pos: new BABYLON.Vector3(-88,  32,   0), tgt: new BABYLON.Vector3(-20, 8,   0) },
                 // グリーン手前のバンカーを見下ろす
-                { pos: new BABYLON.Vector3(90,   16,  10), tgt: new BABYLON.Vector3(58,  2,  0) },
-                // そのままグリーン上空へ上昇し、ホール全景を俯瞰（視線はグリーン方向を維持）
-                // { pos: new BABYLON.Vector3(45,   50,   0), tgt: new BABYLON.Vector3(58,  2,   0) },
-                // ティーへ戻り、デフォルト視点（ArcRotate）と同じ位置・向きで締め
-                { pos: new BABYLON.Vector3(-92.4, 32.6, -2), tgt: new BABYLON.Vector3(-58, 14, -2) }
+                { pos: new BABYLON.Vector3(88,   16,  10), tgt: new BABYLON.Vector3(32,  2,  0) },
               ];
 
               // ドローン演出は実時間（経過ミリ秒）で手動補間する。
               // Babylonのアニメーションはロード時間ぶんのdeltaを一気に消化して
               // 早送りされてしまうため、onBeforeRenderで経過時間を見て動かす。
-              const segMs = 6200;                         // 1区間あたりの所要時間
+              const segMs = 8200;                         // 1区間あたりの所要時間
               const totalMs = segMs * (flyPath.length - 1);
               flyCam.lockedTarget = flyPath[0].tgt.clone();
 
