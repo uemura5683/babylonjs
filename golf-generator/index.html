@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Golf Course Generator</title>
+    <script src="https://preview.babylonjs.com/babylon.js"></script>
+    <script src="https://cdn.babylonjs.com/materialsLibrary/babylon.waterMaterial.js"></script>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Segoe UI", sans-serif;
+        background: #1b1f24;
+        color: #e8eaed;
+      }
+      header {
+        padding: 14px 20px;
+        background: #11151a;
+        border-bottom: 1px solid #2a2f36;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+      header .phase { font-size: 12px; color: #8b949e; }
+
+      .layout {
+        display: grid;
+        grid-template-columns: 300px 1fr;
+        height: calc(100vh - 51px);
+      }
+      .sidebar {
+        background: #161a20;
+        border-right: 1px solid #2a2f36;
+        padding: 16px;
+        overflow-y: auto;
+      }
+      .stage {
+        padding: 16px;
+        overflow-y: auto;
+      }
+
+      .section { margin-bottom: 22px; }
+      .section h2 {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: .08em;
+        color: #8b949e;
+        margin: 0 0 10px;
+      }
+
+      .upload-btn {
+        display: block;
+        width: 100%;
+        padding: 12px;
+        background: #2563eb;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+        cursor: pointer;
+        text-align: center;
+      }
+      .upload-btn:hover { background: #1d4ed8; }
+      input[type="file"] { display: none; }
+
+      .generate-btn {
+        display: block;
+        width: 100%;
+        padding: 12px;
+        background: #16a34a;
+        color: #fff;
+        border: none;
+        border-radius: 8px;
+        font-size: 14px;
+        font-weight: 600;
+        cursor: pointer;
+        text-align: center;
+      }
+      .generate-btn:hover { background: #15803d; }
+      .generate-btn:disabled { background: #2a2f36; color: #6e7681; cursor: not-allowed; }
+
+      .camera-btn {
+        display: block;
+        width: 100%;
+        padding: 10px;
+        background: #334155;
+        color: #e8eaed;
+        border: 1px solid #475569;
+        border-radius: 8px;
+        font-size: 14px;
+        cursor: pointer;
+        text-align: center;
+      }
+      .camera-btn:hover { background: #3f4e63; }
+      .camera-btn.active { background: #0ea5e9; border-color: #0ea5e9; color: #fff; }
+      .camera-btn:disabled { background: #2a2f36; color: #6e7681; border-color: #2a2f36; cursor: not-allowed; }
+
+      .hint { font-size: 11px; color: #6e7681; margin-top: 8px; line-height: 1.5; }
+
+      .toggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: #c9d1d9;
+        cursor: pointer;
+      }
+      .toggle input { cursor: pointer; }
+
+      .slider-label {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        color: #c9d1d9;
+        margin-bottom: 6px;
+      }
+      .slider-label span { color: #8b949e; }
+      input[type="range"] { width: 100%; accent-color: #16a34a; cursor: pointer; }
+
+      .previews {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 16px;
+      }
+      .card {
+        background: #11151a;
+        border: 1px solid #2a2f36;
+        border-radius: 10px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+      }
+      .card[hidden] { display: none; }
+      .card .title {
+        padding: 8px 12px;
+        font-size: 12px;
+        color: #c9d1d9;
+        border-bottom: 1px solid #2a2f36;
+        display: flex;
+        justify-content: space-between;
+      }
+      .card .title .tag { color: #6e7681; }
+      .card .body {
+        aspect-ratio: 1 / 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background:
+          repeating-conic-gradient(#20252c 0% 25%, #191d23 0% 50%) 50% / 20px 20px;
+        position: relative;
+      }
+      .card canvas, .card img {
+        max-width: 100%;
+        max-height: 100%;
+        object-fit: contain;
+        display: block;
+      }
+      /* 3Dプレビューはカードいっぱいに描画する */
+      .card.wide { grid-column: 1 / -1; }
+      .card.wide .body { aspect-ratio: 16 / 9; }
+      #renderCanvas {
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        max-height: none;
+        object-fit: fill;
+        touch-action: none;
+        outline: none;
+      }
+      .card .placeholder {
+        color: #4b535c;
+        font-size: 12px;
+        text-align: center;
+        padding: 20px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>⛳ Golf Course Generator</h1>
+      <span class="phase">Phase 5 / 5 &mdash; 調整UI &amp; 地形チューニング</span>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar">
+        <div class="section">
+          <h2>1. 平面図のアップロード</h2>
+          <label class="upload-btn" for="fileInput">画像を選択</label>
+          <input type="file" id="fileInput" accept="image/png,image/jpeg,image/webp" />
+          <p class="hint">
+            PNG / JPEG / WebP に対応。<br />
+            フェアウェイ・ラフ・グリーン・バンカー・池などを色分けした
+            ゴルフコースの平面図をアップロードしてください。
+          </p>
+        </div>
+
+        <div class="section">
+          <h2>2. 3D コースを生成</h2>
+          <button class="generate-btn" id="generateBtn" disabled>3D 生成</button>
+          <p class="hint" id="generateHint">
+            平面図をアップロードすると押せるようになります。<br />
+            画像を解析し、地形の高低を作って 3D 化します。
+          </p>
+        </div>
+
+        <div class="section">
+          <h2>カメラ</h2>
+          <button class="camera-btn" id="droneBtn" disabled>ドローン空撮</button>
+          <button class="camera-btn" id="resetCamBtn" disabled style="margin-top:8px;">視点をリセット</button>
+          <p class="hint">「ドローン空撮」はコース上空を巡回する演出。クリック／ドラッグで自由操作に戻ります。</p>
+        </div>
+
+        <div class="section">
+          <h2>調整</h2>
+
+          <label class="slider-label">
+            地形の高さ <span id="heightVal">標準</span>
+          </label>
+          <input type="range" id="heightScale" min="0" max="1" step="0.05" value="0.5" />
+          <p class="hint">コース全体の起伏の大きさ。小さいほど平坦になります。</p>
+
+          <label class="slider-label" style="margin-top:14px;">
+            バンカーの深さ <span id="depthVal">標準</span>
+          </label>
+          <input type="range" id="bunkerDepth" min="0" max="1" step="0.05" value="0.4" />
+          <p class="hint">バンカー・池の窪みの深さ。</p>
+
+          <label class="slider-label" style="margin-top:14px;">
+            樹木の密度 <span id="densityVal">普通</span>
+          </label>
+          <input type="range" id="treeDensity" min="0" max="1" step="0.05" value="0.5" />
+          <p class="hint">林として判定された領域に樹木を配置します。</p>
+
+          <p class="hint" id="liveHint" style="margin-top:12px; color:#4b535c;">
+            スライダーを動かすと 3D へ自動反映されます。
+          </p>
+        </div>
+
+        <div class="section">
+          <h2>表示オプション</h2>
+          <label class="toggle">
+            <input type="checkbox" id="showHeightmap" />
+            ハイトマップを表示する
+          </label>
+          <p class="hint">
+            任意。平面図から自動生成された地形の高低をグレースケールで確認できます。<br />
+            （ハイトマップは平面図から自動生成するため、個別アップロードは不要です）
+          </p>
+        </div>
+
+        <div class="section">
+          <h2>情報</h2>
+          <p class="hint" id="imageInfo">まだ画像が読み込まれていません。</p>
+        </div>
+      </aside>
+
+      <main class="stage">
+        <div class="previews">
+          <div class="card">
+            <div class="title"><span>平面図（入力）</span><span class="tag">source</span></div>
+            <div class="body" id="sourceBody">
+              <span class="placeholder">画像をアップロードすると<br />ここに表示されます</span>
+            </div>
+          </div>
+
+          <div class="card" id="heightmapCard" hidden>
+            <div class="title"><span>ハイトマップ（任意）</span><span class="tag">自動生成</span></div>
+            <div class="body" id="heightmapBody">
+              <span class="placeholder">3D 生成すると<br />ここに表示されます</span>
+            </div>
+          </div>
+
+          <div class="card wide">
+            <div class="title"><span>3D プレビュー</span><span class="tag" id="d3Tag">未生成</span></div>
+            <div class="body" id="d3Body">
+              <span class="placeholder" id="d3Placeholder">
+                平面図をアップロードして「3D 生成」を押すと<br />ここに3Dコースが表示されます
+              </span>
+              <canvas id="renderCanvas" hidden></canvas>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      const fileInput = document.getElementById("fileInput");
+      const sourceBody = document.getElementById("sourceBody");
+      const imageInfo = document.getElementById("imageInfo");
+      const showHeightmap = document.getElementById("showHeightmap");
+      const heightmapCard = document.getElementById("heightmapCard");
+      const heightmapBody = document.getElementById("heightmapBody");
+      const generateBtn = document.getElementById("generateBtn");
+      const generateHint = document.getElementById("generateHint");
+      const renderCanvas = document.getElementById("renderCanvas");
+      const d3Placeholder = document.getElementById("d3Placeholder");
+      const d3Tag = document.getElementById("d3Tag");
+      const treeDensity = document.getElementById("treeDensity");
+      const densityVal = document.getElementById("densityVal");
+      const heightScale = document.getElementById("heightScale");
+      const heightVal = document.getElementById("heightVal");
+      const bunkerDepth = document.getElementById("bunkerDepth");
+      const depthVal = document.getElementById("depthVal");
+      const droneBtn = document.getElementById("droneBtn");
+      const resetCamBtn = document.getElementById("resetCamBtn");
+
+      const densityLabel = (v) =>
+        v <= 0.001 ? "なし" : v < 0.35 ? "少なめ" : v < 0.7 ? "普通" : "多め";
+      const levelLabel = (v) =>
+        v < 0.2 ? "控えめ" : v < 0.45 ? "やや低め" : v < 0.65 ? "標準" : v < 0.85 ? "やや高め" : "大きめ";
+      const depthLabel = (v) =>
+        v <= 0.001 ? "なし" : v < 0.35 ? "浅め" : v < 0.7 ? "標準" : "深め";
+
+      function syncSliderLabels() {
+        densityVal.textContent = densityLabel(parseFloat(treeDensity.value));
+        heightVal.textContent = levelLabel(parseFloat(heightScale.value));
+        depthVal.textContent = depthLabel(parseFloat(bunkerDepth.value));
+      }
+
+      // 現在のスライダー値をまとめて取得
+      const currentParams = () => ({
+        heightScale: parseFloat(heightScale.value),
+        bunkerDepth: parseFloat(bunkerDepth.value),
+        density: parseFloat(treeDensity.value),
+      });
+
+      const state = {
+        sourceImage: null,
+        analysis: null,  // キャッシュした解析結果 { w, h, classMap }
+        engine: null,
+        scene: null,
+        camera: null,
+        course: null,    // { GW, GH, MAXH }
+        droneObserver: null,
+      };
+
+      // スライダー変更を 3D へ自動反映（連続操作をまとめるデバウンス付き）
+      let rebuildTimer = null;
+      function scheduleRebuild() {
+        syncSliderLabels();
+        if (!state.analysis) return;
+        clearTimeout(rebuildTimer);
+        rebuildTimer = setTimeout(() => regenerate(), 250);
+      }
+      treeDensity.addEventListener("input", scheduleRebuild);
+      heightScale.addEventListener("input", scheduleRebuild);
+      bunkerDepth.addEventListener("input", scheduleRebuild);
+
+      // ===== 地形クラス定義 =====================================================
+      // 各クラスに「基準高さ(0-1)」と「代表色」を割り当てる。
+      // ★ハイトは min-max 引き伸ばしをせず、この比率をそのまま高さに使う。
+      //   フェアウェイ(0.50)を基準に、各地形の相対的な高低を小さめに設定。
+      const CLASS = {
+        WATER:    { h: 0.44, color: [40, 90, 150] },
+        BUNKER:   { h: 0.47, color: [224, 205, 150] },
+        PATH:     { h: 0.50, color: [170, 170, 175] },
+        FAIRWAY:  { h: 0.50, color: [120, 190, 60] },
+        GREEN:    { h: 0.51, color: [150, 215, 90] },
+        ROUGH:    { h: 0.54, color: [70, 140, 45] },
+        WOODS:    { h: 0.60, color: [30, 80, 30] },
+      };
+      const BASE_MAXH = 10; // 高さスライダー(0〜1)に掛ける最大高
+
+      // 1画素の RGB を地形クラスに分類する（valleygrass.png の配色を基準）
+      function classify(r, g, b) {
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        const sat = max === 0 ? 0 : (max - min) / max;
+
+        // 青がはっきり優勢 → 池（淡い青緑を誤検出しないよう条件を強めに）
+        if (b > r + 30 && b > g + 20 && b > 100) return "WATER";
+        // 彩度が低く中〜明 → カートパス（灰色）
+        if (sat < 0.12 && max > 110) return "PATH";
+        // 暖色・明るい（赤≳緑、青は低め）→ バンカー（砂）
+        if (r > 175 && g > 150 && b < g && (r - b) > 40) return "BUNKER";
+        // 緑が優勢 → 芝系。明るさで段階分け
+        if (g >= r && g >= b) {
+          if (max < 70)  return "WOODS";    // 暗い緑：林/OB
+          if (max < 130) return "ROUGH";    // 中間の緑：ラフ
+          if (max < 180) return "FAIRWAY";  // 明るい緑：フェアウェイ
+          return "GREEN";                   // 最も明るい緑：グリーン
+        }
+        // それ以外は暗ければ林、明るければラフ
+        return max < 90 ? "WOODS" : "ROUGH";
+      }
+
+      // ===== アップロード =======================================================
+      showHeightmap.addEventListener("change", () => {
+        heightmapCard.hidden = !showHeightmap.checked;
+      });
+
+      fileInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => {
+          state.sourceImage = img;
+          renderSource(img);
+          imageInfo.innerHTML =
+            `ファイル名: ${file.name}<br />形式: ${file.type}<br />` +
+            `サイズ: ${img.naturalWidth} × ${img.naturalHeight} px`;
+          generateBtn.disabled = false;
+          generateHint.innerHTML = "「3D 生成」で画像を解析し、地形を作って 3D 化します。";
+          URL.revokeObjectURL(url);
+        };
+        img.onerror = () => {
+          imageInfo.textContent = "画像の読み込みに失敗しました。";
+          URL.revokeObjectURL(url);
+        };
+        img.src = url;
+      });
+
+      function renderSource(img) {
+        sourceBody.innerHTML = "";
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        canvas.getContext("2d").drawImage(img, 0, 0);
+        sourceBody.appendChild(canvas);
+      }
+
+      // ===== 解析：平面図 → クラスマップ（高さは後段で算出）==================
+      function analyze(img) {
+        // 解析用に縮小（長辺を ANALYZE に）。縦長画像でも処理負荷を抑える。
+        // 品質優先で高解像度に（クラスマップ/カラーテクスチャの精細さ向上）。
+        const ANALYZE = 480;
+        const ratio = img.naturalWidth / img.naturalHeight;
+        let w, h;
+        if (ratio >= 1) { w = ANALYZE; h = Math.round(ANALYZE / ratio); }
+        else            { h = ANALYZE; w = Math.round(ANALYZE * ratio); }
+
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, w, h);
+        const data = ctx.getImageData(0, 0, w, h).data;
+
+        const classMap = new Array(w * h);
+        for (let i = 0; i < w * h; i++) {
+          classMap[i] = classify(data[i * 4], data[i * 4 + 1], data[i * 4 + 2]);
+        }
+        return { w, h, classMap };
+      }
+
+      // クラスマップ＋パラメータから高さ場(0-1)を作る。
+      // bunkerDepth(0-1) でバンカー/池をどれだけ掘り下げるか調整。
+      function buildHeightField(a, params) {
+        const base = new Float32Array(a.w * a.h);
+        const fairway = CLASS.FAIRWAY.h;
+        const dig = params.bunkerDepth * 0.10; // 最大でも -0.10 程度の浅い窪み
+        for (let i = 0; i < a.w * a.h; i++) {
+          const cls = a.classMap[i];
+          let hgt = CLASS[cls].h;
+          if (cls === "BUNKER") hgt = fairway - dig;
+          if (cls === "WATER")  hgt = fairway - dig * 1.4;
+          base[i] = hgt;
+        }
+        // なめらかに（カクカク対策でぼかしを強めに）。
+        // 半径は解像度に比例させ、高解像度でも同じ実空間の滑らかさを保つ。
+        const radius = Math.max(3, Math.round(Math.max(a.w, a.h) / 80));
+        return boxBlur(base, a.w, a.h, radius, 5);
+      }
+
+      // 分離可能ボックスブラー（水平→垂直の1次元ずつ）。
+      // 2次元走査より格段に速く O(w*h*passes) で済むため高解像度でも軽い。
+      function boxBlur(src, w, h, radius, passes) {
+        let cur = src.slice();
+        let tmp = new Float32Array(w * h);
+        for (let p = 0; p < passes; p++) {
+          // 水平方向
+          for (let y = 0; y < h; y++) {
+            const row = y * w;
+            for (let x = 0; x < w; x++) {
+              let sum = 0, n = 0;
+              const x0 = Math.max(0, x - radius), x1 = Math.min(w - 1, x + radius);
+              for (let nx = x0; nx <= x1; nx++) { sum += cur[row + nx]; n++; }
+              tmp[row + x] = sum / n;
+            }
+          }
+          [cur, tmp] = [tmp, cur];
+          // 垂直方向
+          for (let x = 0; x < w; x++) {
+            for (let y = 0; y < h; y++) {
+              let sum = 0, n = 0;
+              const y0 = Math.max(0, y - radius), y1 = Math.min(h - 1, y + radius);
+              for (let ny = y0; ny <= y1; ny++) { sum += cur[ny * w + x]; n++; }
+              tmp[y * w + x] = sum / n;
+            }
+          }
+          [cur, tmp] = [tmp, cur];
+        }
+        return cur;
+      }
+
+      // ハイトマップ(グレースケール) canvas を作る。
+      // ★min-max 引き伸ばしをせず、高さ場(0-1)をそのまま 0-255 にマップする。
+      //   これにより最も低いクラスが常に真っ黒(最深部)になる問題を防ぐ。
+      function makeHeightmapCanvas(hField, w, h) {
+        const c = document.createElement("canvas");
+        c.width = w; c.height = h;
+        const ctx = c.getContext("2d");
+        const img = ctx.createImageData(w, h);
+        for (let i = 0; i < w * h; i++) {
+          let v = hField[i];
+          if (v < 0) v = 0; else if (v > 1) v = 1;
+          const g = Math.round(v * 255);
+          img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = g;
+          img.data[i * 4 + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        return c;
+      }
+
+      // カラーマップ(地形色) canvas を作る → 3Dの diffuse テクスチャに使う
+      function makeColorCanvas(a) {
+        const c = document.createElement("canvas");
+        c.width = a.w; c.height = a.h;
+        const ctx = c.getContext("2d");
+        const img = ctx.createImageData(a.w, a.h);
+        for (let i = 0; i < a.w * a.h; i++) {
+          const col = CLASS[a.classMap[i]].color;
+          img.data[i * 4] = col[0];
+          img.data[i * 4 + 1] = col[1];
+          img.data[i * 4 + 2] = col[2];
+          img.data[i * 4 + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        return c;
+      }
+
+      // ===== 3D 生成 ============================================================
+      // 初回生成：画像を解析してキャッシュし、現在のパラメータで 3D 化する。
+      generateBtn.addEventListener("click", () => {
+        if (!state.sourceImage) return;
+        generateBtn.disabled = true;
+        d3Tag.textContent = "解析中…";
+        syncSliderLabels();
+
+        // 解析は少し重いので描画を1フレーム挟んでから実行
+        requestAnimationFrame(() => {
+          state.analysis = analyze(state.sourceImage);  // キャッシュ
+          regenerate();
+          generateBtn.textContent = "3D 再生成";
+        });
+      });
+
+      // キャッシュ済みの解析結果と現在のスライダー値から 3D を（再）構築する。
+      // スライダーの自動反映もここを呼ぶ（再解析は不要なので高速）。
+      function regenerate() {
+        if (!state.analysis) return;
+        generateBtn.disabled = true;
+        d3Tag.textContent = "生成中…";
+
+        const a = state.analysis;
+        const params = currentParams();
+
+        // パラメータに応じた高さ場を作る
+        const hField = buildHeightField(a, params);
+
+        const hmCanvas = makeHeightmapCanvas(hField, a.w, a.h);
+        heightmapBody.innerHTML = "";
+        heightmapBody.appendChild(hmCanvas);
+
+        const colorCanvas = makeColorCanvas(a);
+        build3D(a, hmCanvas, colorCanvas, params);
+
+        d3Tag.textContent = "生成済み";
+        generateBtn.disabled = false;
+      }
+
+      function build3D(a, hmCanvas, colorCanvas, params) {
+        // 再生成前に現在の視点を控えておく（スライダー反映で視界を保つため）
+        if (state.camera && state.scene && state.scene.activeCamera === state.camera) {
+          state.cameraView = {
+            alpha: state.camera.alpha, beta: state.camera.beta,
+            radius: state.camera.radius, target: state.camera.getTarget().clone(),
+          };
+        }
+        if (state.engine) { state.engine.dispose(); state.engine = null; }
+        state.droneObserver = null;
+
+        d3Placeholder.hidden = true;
+        renderCanvas.hidden = false;
+
+        // 品質優先：アンチエイリアス＋高DPI対応で精細に描画する。
+        const engine = new BABYLON.Engine(renderCanvas, true, {
+          antialias: true,
+          preserveDrawingBuffer: true,
+        }, true);
+        engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 2));
+        const scene = new BABYLON.Scene(engine);
+        scene.clearColor = new BABYLON.Color3(0.53, 0.72, 0.92);
+
+        // コースのワールドサイズ（平面図の縦横比を保つ）
+        const GW = 60 * (a.w / a.h);
+        const GH = 60;
+        // 高さスライダー(0-1)で最大高を調整。0 でもほぼ平坦に。
+        const MAXH = BASE_MAXH * (0.15 + params.heightScale * 0.85);
+
+        // デフォルトの視点（リセット用に保持）
+        const defaultView = {
+          alpha: -Math.PI / 2, beta: Math.PI / 3.2,
+          radius: Math.max(GW, GH) * 1.4, target: BABYLON.Vector3.Zero(),
+        };
+        const camera = new BABYLON.ArcRotateCamera(
+          "cam", defaultView.alpha, defaultView.beta,
+          defaultView.radius, defaultView.target.clone(), scene);
+        camera.attachControl(renderCanvas, true);
+        camera.lowerRadiusLimit = 15;
+        camera.upperRadiusLimit = 300;
+        camera.wheelPrecision = 3;
+
+        // スライダー再生成時は直前の視点を引き継ぎ、視界が飛ばないようにする
+        if (state.cameraView) {
+          camera.alpha = state.cameraView.alpha;
+          camera.beta = state.cameraView.beta;
+          camera.radius = state.cameraView.radius;
+          camera.setTarget(state.cameraView.target.clone());
+        }
+
+        const light = new BABYLON.HemisphericLight("l", new BABYLON.Vector3(0.3, 1, 0.2), scene);
+        light.intensity = 0.9;
+        const sun = new BABYLON.DirectionalLight("sun", new BABYLON.Vector3(-0.5, -1, -0.3), scene);
+        sun.intensity = 0.6;
+
+        // 空（golf3 のスカイボックステクスチャを流用）
+        const skybox = BABYLON.MeshBuilder.CreateBox("sky", { size: 1000 }, scene);
+        const skyMat = new BABYLON.StandardMaterial("skyMat", scene);
+        skyMat.backFaceCulling = false;
+        skyMat.reflectionTexture = new BABYLON.CubeTexture("../golf3/textures/sky/skybox", scene);
+        skyMat.reflectionTexture.coordinatesMode = BABYLON.Texture.SKYBOX_MODE;
+        skyMat.diffuseColor = new BABYLON.Color3(0, 0, 0);
+        skyMat.specularColor = new BABYLON.Color3(0, 0, 0);
+        skybox.material = skyMat;
+
+        // カラーマップをテクスチャ化。
+        // クラス色マップをそのまま貼ると拡大時にドット感が出るので、
+        // 2倍に拡大補間した高解像度 canvas からテクスチャを作り、
+        // さらに異方性フィルタ＆ミップマップでなめらかに見せる。
+        const UP = 2;
+        const bigCanvas = document.createElement("canvas");
+        bigCanvas.width = colorCanvas.width * UP;
+        bigCanvas.height = colorCanvas.height * UP;
+        const bigCtx = bigCanvas.getContext("2d");
+        bigCtx.imageSmoothingEnabled = true;
+        bigCtx.imageSmoothingQuality = "high";
+        bigCtx.drawImage(colorCanvas, 0, 0, bigCanvas.width, bigCanvas.height);
+
+        const colorTex = new BABYLON.DynamicTexture("colorTex",
+          { width: bigCanvas.width, height: bigCanvas.height }, scene, true);
+        colorTex.getContext().drawImage(bigCanvas, 0, 0);
+        colorTex.update(false, true);
+        colorTex.anisotropicFilteringLevel = 16;
+        colorTex.updateSamplingMode(BABYLON.Texture.TRILINEAR_SAMPLINGMODE);
+
+        const groundMat = new BABYLON.StandardMaterial("groundMat", scene);
+        groundMat.diffuseTexture = colorTex;
+        groundMat.specularColor = new BABYLON.Color3(0, 0, 0);
+
+        // ハイトマップから地形生成（canvas を dataURL にして読み込む）
+        // 品質優先でポリゴン密度を上げる（なめらかな起伏）。
+        const ground = BABYLON.MeshBuilder.CreateGroundFromHeightMap(
+          "ground", hmCanvas.toDataURL(),
+          { width: GW, height: GH, subdivisions: 320, minHeight: 0, maxHeight: MAXH,
+            onReady: () => {
+              engine.resize();
+              // 地形が確定してから、林領域に樹木・池を配置する
+              placeTrees(scene, ground, a, GW, GH, params.density);
+              placeWater(scene, ground, skybox, a, GW, GH, MAXH);
+            } },
+          scene);
+        ground.material = groundMat;
+
+        engine.runRenderLoop(() => scene.render());
+        window.addEventListener("resize", () => engine.resize());
+        setTimeout(() => engine.resize(), 50);
+
+        state.engine = engine;
+        state.scene = scene;
+        state.camera = camera;
+        state.course = { GW, GH, MAXH };
+        state.defaultView = defaultView;
+        state.droneObserver = null;
+
+        droneBtn.disabled = false;
+        droneBtn.classList.remove("active");
+        droneBtn.textContent = "ドローン空撮";
+        resetCamBtn.disabled = false;
+      }
+
+      // ===== 視点リセット =======================================================
+      resetCamBtn.addEventListener("click", () => {
+        if (!state.scene || !state.camera) return;
+        if (state.droneObserver) stopDrone();
+        const v = state.defaultView;
+        if (!v) return;
+        state.camera.alpha = v.alpha;
+        state.camera.beta = v.beta;
+        state.camera.radius = v.radius;
+        state.camera.setTarget(v.target.clone());
+        state.cameraView = null; // 次回再生成はデフォルト視点から
+      });
+
+      // ===== 樹木配置 ===========================================================
+      // 林（WOODS）と判定された画素に Sprite の木を散布する。
+      // golf3 の wood.png を流用。密度は density(0〜1) で制御。
+      function placeTrees(scene, ground, a, GW, GH, density) {
+        if (density <= 0.001) return;
+
+        const mgr = new BABYLON.SpriteManager(
+          "trees", "../golf3/textures/wood/wood.png", 2000,
+          { width: 538, height: 680 }, scene);
+
+        // 木のサイズバリエーション（ランダムに選ぶ）
+        const sizes = [
+          { w: 2.0, h: 3.0 }, { w: 2.4, h: 3.6 },
+          { w: 2.8, h: 4.2 }, { w: 3.2, h: 4.8 },
+        ];
+
+        // density が高いほど間隔(stride)を詰め、採用確率(prob)を上げる
+        const stride = Math.max(1, Math.round(5 - density * 3));
+        const prob = 0.25 + density * 0.55;
+        const MAX_TREES = 1500;
+        let count = 0;
+
+        for (let y = 0; y < a.h && count < MAX_TREES; y += stride) {
+          for (let x = 0; x < a.w && count < MAX_TREES; x += stride) {
+            if (a.classMap[y * a.w + x] !== "WOODS") continue;
+            if (Math.random() > prob) continue;
+
+            // 画素 → ワールド座標（カラーテクスチャ/地形と同じ向き）
+            // ジッターを先に確定し、その最終位置で地面高さを取得する。
+            // （傾斜地ではサンプル点と描画位置がずれると木が浮く/埋まるため）
+            const px = (x / (a.w - 1) - 0.5) * GW + (Math.random() - 0.5) * (GW / a.w);
+            const pz = (y / (a.h - 1) - 0.5) * GH + (Math.random() - 0.5) * (GH / a.h);
+            const gy = ground.getHeightAtCoordinates(px, pz);
+            if (gy == null || isNaN(gy)) continue;
+
+            const s = sizes[Math.floor(Math.random() * sizes.length)];
+            const scale = 0.85 + Math.random() * 0.4;
+            const tree = new BABYLON.Sprite("tree", mgr);
+            tree.width = s.w * scale;
+            tree.height = s.h * scale;
+            tree.position.x = px;
+            tree.position.z = pz;
+            // スプライトの原点は中心。根元を少し地面へ埋めて浮きを防ぐ。
+            tree.position.y = gy + tree.height * 0.46;
+
+            // 色味を少しランダムに（単調さを減らす）
+            const tint = 0.78 + Math.random() * 0.22;
+            const warm = 0.9 + Math.random() * 0.2;
+            tree.color = new BABYLON.Color4(tint * warm, tint, tint * 0.85, 1);
+            count++;
+          }
+        }
+      }
+
+      // ===== 池（WaterMaterial）=================================================
+      // WATER と判定された連結領域ごとに水面メッシュを作り、反射・波を表現する。
+      function placeWater(scene, ground, skybox, a, GW, GH, MAXH) {
+        const regions = waterRegions(a);
+        if (regions.length === 0) return;
+
+        const water = new BABYLON.WaterMaterial("water", scene, new BABYLON.Vector2(512, 512));
+        water.bumpTexture = new BABYLON.Texture(
+          "https://playground.babylonjs.com/textures/waterbump.png", scene);
+        water.windForce = -4;
+        water.waveHeight = 0.12;
+        water.bumpHeight = 0.25;
+        water.waveLength = 0.08;
+        water.windDirection = new BABYLON.Vector2(1, 1);
+        water.waterColor = new BABYLON.Color3(0.08, 0.28, 0.42);
+        water.colorBlendFactor = 0.35;
+        water.addToRenderList(skybox);
+        water.addToRenderList(ground);
+
+        for (const r of regions) {
+          // 画素bbox → ワールドサイズ（少しだけ広げて岸にかける）
+          const w = ((r.maxx - r.minx + 1) / a.w) * GW * 1.1;
+          const d = ((r.maxy - r.miny + 1) / a.h) * GH * 1.1;
+          const cx = ((r.cx / (a.w - 1)) - 0.5) * GW;
+          const cz = ((r.cy / (a.h - 1)) - 0.5) * GH;
+
+          const gy = ground.getHeightAtCoordinates(cx, cz);
+          const waterY = (isNaN(gy) ? 0 : gy) + MAXH * 0.06;
+
+          const mesh = BABYLON.MeshBuilder.CreateGround(
+            "waterMesh", { width: w, height: d, subdivisions: 1 }, scene);
+          mesh.position.set(cx, waterY, cz);
+          mesh.material = water;
+        }
+      }
+
+      // WATER 画素の4近傍連結成分を求め、小さすぎる領域は除外して bbox を返す
+      function waterRegions(a) {
+        const { w, h, classMap } = a;
+        const visited = new Uint8Array(w * h);
+        const regions = [];
+        const stack = [];
+        for (let i = 0; i < w * h; i++) {
+          if (classMap[i] !== "WATER" || visited[i]) continue;
+          let minx = w, miny = h, maxx = 0, maxy = 0, size = 0, sx = 0, sy = 0;
+          stack.length = 0; stack.push(i); visited[i] = 1;
+          while (stack.length) {
+            const p = stack.pop();
+            const px = p % w, py = (p - px) / w;
+            size++; sx += px; sy += py;
+            if (px < minx) minx = px; if (px > maxx) maxx = px;
+            if (py < miny) miny = py; if (py > maxy) maxy = py;
+            const nbs = [p - 1, p + 1, p - w, p + w];
+            if (px === 0) nbs[0] = -1;
+            if (px === w - 1) nbs[1] = -1;
+            for (const q of nbs) {
+              if (q < 0 || q >= w * h || visited[q]) continue;
+              if (classMap[q] !== "WATER") continue;
+              visited[q] = 1; stack.push(q);
+            }
+          }
+          if (size >= Math.max(6, (w * h) * 0.0008)) {
+            regions.push({ minx, miny, maxx, maxy, size,
+              cx: sx / size, cy: sy / size });
+          }
+        }
+        return regions;
+      }
+
+      // ===== ドローン空撮カメラ =================================================
+      droneBtn.addEventListener("click", () => {
+        if (!state.scene || !state.camera || !state.course) return;
+        if (state.droneObserver) { stopDrone(); return; }
+        startDrone();
+      });
+
+      function startDrone() {
+        const scene = state.scene, camera = state.camera;
+        const { GW, GH } = state.course;
+        const half = GH / 2;
+        const spanX = Math.max(GW, 12);
+
+        // コース上空を巡回する飛行経路（pos=カメラ位置, tgt=注視点）
+        // 縦長コースを端から端まで俯瞰 → 斜め低空 → 反対端 → 中央俯瞰で一周。
+        const high = 42, low = 20;
+        const path = [
+          { pos: new BABYLON.Vector3(0, high, -half * 1.6), tgt: new BABYLON.Vector3(0, 2, -half * 0.4) },
+          { pos: new BABYLON.Vector3(spanX * 1.4, low, -half * 0.3), tgt: new BABYLON.Vector3(0, 2, 0) },
+          { pos: new BABYLON.Vector3(0, high, half * 1.6), tgt: new BABYLON.Vector3(0, 2, half * 0.4) },
+          { pos: new BABYLON.Vector3(-spanX * 1.4, low, half * 0.3), tgt: new BABYLON.Vector3(0, 2, 0) },
+          { pos: new BABYLON.Vector3(0, high * 1.3, 0), tgt: new BABYLON.Vector3(0, 0, 0) },
+        ];
+
+        const flyCam = new BABYLON.UniversalCamera("drone", path[0].pos.clone(), scene);
+        flyCam.fov = 0.9;
+        flyCam.minZ = 0.5;
+        flyCam.setTarget(path[0].tgt.clone());
+        camera.detachControl(renderCanvas);
+        scene.activeCamera = flyCam;
+
+        const segMs = 6000;
+        const totalMs = segMs * (path.length - 1);
+        const easeInOut = (x) => (x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2);
+        let start = null;
+
+        const obs = scene.onBeforeRenderObservable.add(() => {
+          const now = performance.now();
+          if (start === null) { start = now; return; }
+          const elapsed = now - start;
+          if (elapsed >= totalMs) { stopDrone(); return; }
+
+          const seg = Math.floor(elapsed / segMs);
+          const t = easeInOut((elapsed - seg * segMs) / segMs);
+          const A = path[seg], B = path[seg + 1];
+          flyCam.position = BABYLON.Vector3.Lerp(A.pos, B.pos, t);
+          flyCam.setTarget(BABYLON.Vector3.Lerp(A.tgt, B.tgt, t));
+        });
+
+        state.droneObserver = { obs, flyCam };
+        droneBtn.classList.add("active");
+        droneBtn.textContent = "停止して自由操作";
+      }
+
+      function stopDrone() {
+        const d = state.droneObserver;
+        if (!d) return;
+        const scene = state.scene, camera = state.camera;
+        scene.onBeforeRenderObservable.remove(d.obs);
+        // ドローン最終姿勢を ArcRotate に引き継いでからカクつきなく受け渡す
+        camera.setTarget(d.flyCam.getTarget().clone());
+        camera.setPosition(d.flyCam.position.clone());
+        scene.activeCamera = camera;
+        camera.attachControl(renderCanvas, true);
+        d.flyCam.dispose();
+        state.droneObserver = null;
+        droneBtn.classList.remove("active");
+        droneBtn.textContent = "ドローン空撮";
+      }
+    </script>
+  </body>
+</html>
